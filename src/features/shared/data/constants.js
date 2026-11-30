@@ -65,7 +65,26 @@ export const maxLabelLength = 95;
 export const LicenseTypes = {
   COURSES: 'courses',
   CATALOG: 'catalog',
+  OFFERING: 'offering',
 };
+
+/**
+ * Display labels for license types.
+ * @readonly
+ * @enum {string}
+ */
+export const LicenseTypeLabels = {
+  [LicenseTypes.COURSES]: 'Courses',
+  [LicenseTypes.CATALOG]: 'Catalog',
+  [LicenseTypes.OFFERING]: 'Offering',
+};
+
+/**
+ * License types whose selection is made of catalogs instead of master courses.
+ * @readonly
+ * @type {string[]}
+ */
+export const CATALOG_BASED_LICENSE_TYPES = [LicenseTypes.CATALOG, LicenseTypes.OFFERING];
 
 /**
  * Error messages, keyed by HTTP status, shown when removing a license order fails.

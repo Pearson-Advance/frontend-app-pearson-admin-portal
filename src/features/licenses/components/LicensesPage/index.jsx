@@ -37,22 +37,24 @@ const LicensesPage = () => {
   const create = !has(form.license, 'id');
 
   const showCatalogSelector = getConfig().SHOW_CATALOG_SELECTOR || false;
+  const isOfferingsEnabled = getConfig().PSS_ENABLE_OFFERINGS || false;
+  const shouldFetchCatalogs = showCatalogSelector || isOfferingsEnabled;
 
   useEffect(() => {
     dispatch(changeTab(TabIndex.LICENSES));
     dispatch(fetchLicenses(selectedInstitution));
     dispatch(fetchInstitutions());
-    if (showCatalogSelector) {
+    if (shouldFetchCatalogs) {
       dispatch(fetchCatalogs());
     }
     return () => {
       dispatch(cancelFetchLicenses());
-      if (showCatalogSelector) {
+      if (shouldFetchCatalogs) {
         dispatch(cancelFetchCatalogs());
       }
       dispatch(resetStatus());
     };
-  }, [dispatch, selectedInstitution, showCatalogSelector]);
+  }, [dispatch, selectedInstitution, shouldFetchCatalogs]);
 
   useEffect(() => {
     if (!create) {

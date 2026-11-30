@@ -3,6 +3,7 @@ import React from 'react';
 import { Factory } from 'rosie';
 
 import { LicenseTable } from 'features/licenses/components/LicenseTable';
+import { getColumns } from 'features/licenses/components/LicenseTable/columns';
 import 'features/licenses/data/__factories__';
 import { RequestStatus, MAX_TABLE_RECORDS } from 'features/shared/data/constants';
 
@@ -128,5 +129,51 @@ describe('Unit tests for Licenses data table.', () => {
     });
 
     expect(component.container).toHaveTextContent('demo catalog');
+  });
+
+  test('render the license type and the catalogs of an Offering license', () => {
+    const license = Factory.build('license', {
+      licenseType: 'offering',
+      catalogs: ['catalog1'],
+    });
+
+    const store = initializeStore({
+      licenses: {
+        status: RequestStatus.IN_PROGRESS,
+        data: [license],
+        pageSize: MAX_TABLE_RECORDS,
+        pageIndex: 0,
+        catalogs: {
+          data: [{ value: 'catalog1', label: 'demo catalog' }],
+        },
+      },
+    });
+
+    const component = renderWithProvidersAndIntl(<LicenseTable data={[license]} />, {
+      store,
+    });
+
+    expect(component.getByRole('columnheader', { name: /License Type/ })).toBeInTheDocument();
+    expect(component.container).toHaveTextContent('Offering');
+    expect(component.container).toHaveTextContent('demo catalog');
+  });
+
+  describe('column filters', () => {
+    const catalogsList = [{ value: 'catalog1', label: 'Cyber catalog' }];
+    const columns = getColumns({ handleShowDetails: jest.fn(), handleEditModal: jest.fn(), catalogsList });
+    const getFilter = (id) => columns.find((column) => (column.id || column.accessor) === id).filter;
+    const rows = [
+      { original: { licenseType: 'courses', courses: [{ id: 'course-v1:PX+01', displayName: 'Course' }] } },
+      { original: { licenseType: 'catalog', catalogs: ['catalog2'] } },
+      { original: { licenseType: 'offering', catalogs: ['catalog1'] } },
+    ];
+
+    test('license type filter matches the displayed label', () => {
+      expect(getFilter('licenseType')(rows, [], 'offer')).toEqual([rows[2]]);
+    });
+
+    test('catalogs filter matches Offering licenses by catalog name', () => {
+      expect(getFilter('masterCoursesOrCatalogs')(rows, [], 'cyber')).toEqual([rows[2]]);
+    });
   });
 });

@@ -6,7 +6,11 @@ import {
 import { BookOpen, Edit } from '@openedx/paragon/icons';
 import { filter as lodashFilter } from 'lodash';
 
-import { LicenseTypes } from 'features/shared/data/constants';
+import {
+  LicenseTypes, LicenseTypeLabels, CATALOG_BASED_LICENSE_TYPES,
+} from 'features/shared/data/constants';
+
+const getLicenseTypeLabel = (licenseType) => LicenseTypeLabels[licenseType] || licenseType || '';
 
 export const getColumns = ({ handleShowDetails, handleEditModal, catalogsList = [] }) => [
   {
@@ -20,6 +24,18 @@ export const getColumns = ({ handleShowDetails, handleEditModal, catalogsList = 
     id: 'institution',
     disableFilters: true,
     Cell: ({ row }) => row.original?.institution?.name || '',
+  },
+  {
+    Header: 'License Type',
+    accessor: 'licenseType',
+    filter: (rows, columnIds, filterValue) => {
+      if (!filterValue) { return rows; }
+      const searchValue = filterValue.toLowerCase();
+      return rows.filter(
+        (row) => getLicenseTypeLabel(row.original.licenseType).toLowerCase().includes(searchValue),
+      );
+    },
+    Cell: ({ value }) => getLicenseTypeLabel(value),
   },
   {
     Header: 'Master Courses / Catalogs',
@@ -36,7 +52,7 @@ export const getColumns = ({ handleShowDetails, handleEditModal, catalogsList = 
               || (course.displayName || '').toLowerCase().includes(searchValue),
           );
         }
-        if (licenseType === LicenseTypes.CATALOG) {
+        if (CATALOG_BASED_LICENSE_TYPES.includes(licenseType)) {
           return catalogs.some((catalogId) => {
             const catalogItem = catalogsList.find((c) => c.value === catalogId);
             const catalogName = catalogItem?.label || '';
@@ -51,7 +67,7 @@ export const getColumns = ({ handleShowDetails, handleEditModal, catalogsList = 
     Cell: ({ row }) => {
       const { licenseType, courses = [], catalogs = [] } = row.original;
 
-      if (licenseType === LicenseTypes.CATALOG) {
+      if (CATALOG_BASED_LICENSE_TYPES.includes(licenseType)) {
         const elements = catalogs.map((catalog) => lodashFilter(catalogsList, { value: catalog }));
         return (
           <>
