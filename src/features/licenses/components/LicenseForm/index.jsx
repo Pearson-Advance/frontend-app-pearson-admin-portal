@@ -15,7 +15,9 @@ import { getConfig } from '@edx/frontend-platform';
 import { WarningFilled } from '@openedx/paragon/icons';
 
 import { fetchEligibleCourses } from 'features/licenses/data';
-import { RequestStatus, maxLabelLength, LicenseTypes } from 'features/shared/data/constants';
+import {
+  RequestStatus, maxLabelLength, LicenseTypes, CATALOG_BASED_LICENSE_TYPES,
+} from 'features/shared/data/constants';
 import { activeInstitutions } from 'features/institutions/data/selector';
 
 import 'features/licenses/components/LicenseForm/index.scss';
@@ -49,7 +51,18 @@ const CustomMultiValue = (props) => {
 const selectorOptions = {
   courses: 'courses',
   catalogs: 'catalogs',
+  offering: 'offering',
 };
+
+const optionLicenseTypes = {
+  [selectorOptions.courses]: LicenseTypes.COURSES,
+  [selectorOptions.catalogs]: LicenseTypes.CATALOG,
+  [selectorOptions.offering]: LicenseTypes.OFFERING,
+};
+
+const catalogBasedOptions = [selectorOptions.catalogs, selectorOptions.offering];
+
+const getErrorText = (error) => (Array.isArray(error) ? error.join(' ') : error);
 
 export const LicenseForm = ({
   created, fields, setFields, errors,
@@ -66,11 +79,15 @@ export const LicenseForm = ({
   const [optionSelection, setOptionSelection] = useState(created ? selectorOptions.courses : '');
 
   const showCatalogSelector = getConfig().SHOW_CATALOG_SELECTOR || false;
+  const isOfferingsEnabled = getConfig().PSS_ENABLE_OFFERINGS || false;
   const isMultiCatalogSelector = getConfig().MULTI_CATALOG_SELECTOR || false;
 
-  const hasCatalogSelected = selectedCatalogs.length > 0 || optionSelection === selectorOptions.catalogs;
-  const disableLicenseNameInput = (created && !isMultiCatalogSelector) && hasCatalogSelected;
-  const emptyLicenseName = (!isMultiCatalogSelector && { licenseName: '' });
+  const isCatalogOption = optionSelection === selectorOptions.catalogs;
+  const isCatalogBasedLicense = CATALOG_BASED_LICENSE_TYPES.includes(fields.licenseType);
+  const hasCatalogSelected = selectedCatalogs.length > 0 || catalogBasedOptions.includes(optionSelection);
+  // Catalog licenses take the catalog name; the other types keep the name typed by the user.
+  const disableLicenseNameInput = created && !isMultiCatalogSelector && isCatalogOption;
+  const isNameFromCatalog = disableLicenseNameInput && selectedCatalogs.length > 0;
 
   const handleInputChange = (e) => {
     setFields({
@@ -80,29 +97,17 @@ export const LicenseForm = ({
   };
 
   const handleOptionChange = (option) => {
-    const resetFields = {
-      courses: () => {
-        setSelectedCatalogs([]);
-        setFields({
-          ...fields,
-          catalogs: [],
-          licenseType: LicenseTypes.COURSES,
-          emptyLicenseName,
-        });
-      },
-      catalogs: () => {
-        setSelectedCourses([]);
-        setFields({
-          ...fields,
-          courses: [],
-          licenseType: LicenseTypes.CATALOG,
-          emptyLicenseName,
-        });
-      },
-    };
+    if (!optionLicenseTypes[option]) { return; }
 
-    resetFields[option]?.();
-
+    setSelectedCourses([]);
+    setSelectedCatalogs([]);
+    setFields({
+      ...fields,
+      courses: [],
+      catalogs: [],
+      licenseType: optionLicenseTypes[option],
+      ...(isNameFromCatalog && { licenseName: '' }),
+    });
     setOptionSelection(option);
   };
 
@@ -141,14 +146,14 @@ export const LicenseForm = ({
   }, [fields.courses, fields.catalogs, eligibleCourses, catalogsList]);
 
   useEffect(() => {
-    if (!isMultiCatalogSelector && selectedCatalogs.length > 0 && created) {
+    if (!isMultiCatalogSelector && selectedCatalogs.length > 0 && created && isCatalogOption) {
       setFields({
         ...fields,
         licenseName: selectedCatalogs[0].label,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCatalogs, created, isMultiCatalogSelector]);
+  }, [selectedCatalogs, created, isMultiCatalogSelector, isCatalogOption]);
 
   return (
     <>
@@ -159,6 +164,15 @@ export const LicenseForm = ({
               variant="warning"
             >
               <Icon src={WarningFilled} className="mr-2" /> {errors.nonFieldErrors}
+            </PageBanner>
+          </Form.Group>
+        )}
+      {(has(errors, 'licenseTypeError') || has(errors, 'licenseType'))
+        && (
+          <Form.Group>
+            <PageBanner variant="warning">
+              <Icon src={WarningFilled} className="mr-2" />
+              {getErrorText(errors.licenseTypeError || errors.licenseType)}
             </PageBanner>
           </Form.Group>
         )}
@@ -195,7 +209,7 @@ export const LicenseForm = ({
         && (
           <>
             {
-              (created && showCatalogSelector) && (
+              (created && (showCatalogSelector || isOfferingsEnabled)) && (
                 <Form.Group>
                   <Form.RadioSet
                     name="option-selector"
@@ -203,13 +217,21 @@ export const LicenseForm = ({
                     defaultValue={optionSelection}
                     isInline
                   >
-                    <Form.Radio value="courses">Master Courses</Form.Radio>
-                    <Form.Radio value="catalogs">Catalogs</Form.Radio>
+                    <Form.Radio value={selectorOptions.courses}>Master Courses</Form.Radio>
+                    {showCatalogSelector && (
+                      <Form.Radio value={selectorOptions.catalogs}>Catalogs</Form.Radio>
+                    )}
+                    {isOfferingsEnabled && (
+                      <Form.Radio value={selectorOptions.offering}>Offering</Form.Radio>
+                    )}
                   </Form.RadioSet>
                 </Form.Group>
               )
             }
-            <Form.Group isInvalid={has(errors, 'courses') && has(errors.courses, 'id')} className="mb-3 mr-2">
+            <Form.Group
+              isInvalid={(has(errors, 'courses') && has(errors.courses, 'id')) || has(errors, 'catalogs')}
+              className="mb-3 mr-2"
+            >
               {courseStatus !== RequestStatus.IN_PROGRESS || catalogStatus !== RequestStatus.IN_PROGRESS
                 ? (
                   <>
@@ -229,7 +251,7 @@ export const LicenseForm = ({
                         components={{ MultiValueContainer: CustomMultiValue }}
                       />
                     )}
-                    {!created && fields.licenseType === LicenseTypes.CATALOG && (
+                    {!created && isCatalogBasedLicense && (
                       <Form.Label>Catalogs</Form.Label>
                     )}
                     {hasCatalogSelected && (
@@ -253,6 +275,11 @@ export const LicenseForm = ({
                   <Spinner animation="border" className="mie-3" screenReaderText="loading" />
                 )}
               {errors.courses && errors.courses.id && <Form.Control.Feedback type="invalid">{errors.courses.id}</Form.Control.Feedback>}
+              {errors.catalogs && (
+                <Form.Control.Feedback type="invalid">
+                  {getErrorText(errors.catalogs.id || errors.catalogs)}
+                </Form.Control.Feedback>
+              )}
             </Form.Group>
           </>
         )}
@@ -311,6 +338,13 @@ LicenseForm.propTypes = {
     courseAccessDuration: PropTypes.number,
     status: PropTypes.string,
     nonFieldErrors: PropTypes.string,
+    licenseTypeError: PropTypes.oneOfType([PropTypes.string, PropTypes.arrayOf(PropTypes.string)]),
+    licenseType: PropTypes.oneOfType([PropTypes.string, PropTypes.arrayOf(PropTypes.string)]),
+    catalogs: PropTypes.oneOfType([
+      PropTypes.string,
+      PropTypes.arrayOf(PropTypes.string),
+      PropTypes.shape({ id: PropTypes.oneOfType([PropTypes.string, PropTypes.arrayOf(PropTypes.string)]) }),
+    ]),
   }).isRequired,
 };
 
