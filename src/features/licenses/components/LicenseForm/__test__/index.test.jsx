@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
 import { renderWithProviders } from 'test-utils';
 import { getConfig } from '@edx/frontend-platform';
 
@@ -19,7 +20,7 @@ jest.mock('@edx/frontend-platform', () => ({
 jest.mock('react-select', () => function reactSelect({ options, currentValue, onChange }) {
   function handleChange(event) {
     const currentOption = options.find(
-      (option) => option.value === event.currentTarget.value,
+      (option) => String(option.value) === event.currentTarget.value,
     );
     onChange(currentOption);
   }
@@ -67,6 +68,13 @@ const mockStore = {
           label: 'demo catalog',
         },
       ],
+    },
+    offerings: {
+      data: [
+        { value: 7, label: 'Cyber Security Program' },
+        { value: 8, label: 'Data Science Program' },
+      ],
+      status: 'successful',
     },
   },
 };
@@ -259,7 +267,7 @@ describe('LicenseForm component', () => {
 
       await selectInstitution(getByText);
 
-      expect(queryByText('Offering')).not.toBeInTheDocument();
+      expect(queryByText('Programs')).not.toBeInTheDocument();
     });
 
     test('shows the Offering option even when the catalog selector flag is disabled', async () => {
@@ -272,36 +280,135 @@ describe('LicenseForm component', () => {
 
       await selectInstitution(getByText);
 
-      expect(getByText('Offering')).toBeInTheDocument();
+      expect(getByText('Programs')).toBeInTheDocument();
       expect(queryByText('Catalogs')).not.toBeInTheDocument();
     });
 
-    test('selecting Offering resets the selection, keeps the typed name and shows catalogs', async () => {
+    test('selecting Offering resets the selection and shows the offerings instead of catalogs', async () => {
       getConfig.mockImplementation(() => ({ SHOW_CATALOG_SELECTOR: true, PSS_ENABLE_OFFERINGS: true }));
       const setFields = jest.fn();
       const fields = { ...initialFormValues, licenseName: 'Navy Cyber', courses: ['coursev1'] };
 
-      const { getByText, getByTestId, getByRole } = renderWithProviders(
+      const {
+        getByText, getAllByText, getByTestId, getByRole, queryByText,
+      } = renderWithProviders(
         <LicenseForm created errors={{}} setFields={setFields} fields={fields} />,
         { preloadedState: mockStore },
       );
 
       await selectInstitution(getByText);
-      fireEvent.click(getByText('Offering'));
+      fireEvent.click(getByText('Programs'));
 
       expect(setFields).toHaveBeenCalledWith({
         ...fields,
         courses: [],
         catalogs: [],
+        offerings: [],
         licenseType: LicenseTypes.OFFERING,
       });
 
-      setFields.mockClear();
-      fireEvent.change(getByTestId('select'), { target: { value: '123' } });
+      expect(getByText('Cyber Security Program')).toBeInTheDocument();
+      expect(getByText('Data Science Program')).toBeInTheDocument();
+      expect(queryByText('full catalog')).not.toBeInTheDocument();
+      // Only the radio says "Programs" on create; the selector label is shown on edit only.
+      expect(getAllByText('Programs')).toHaveLength(1);
 
-      expect(setFields).toHaveBeenCalledWith(expect.objectContaining({ catalogs: ['123'] }));
-      expect(setFields).not.toHaveBeenCalledWith(expect.objectContaining({ licenseName: 'full catalog' }));
+      setFields.mockClear();
+      fireEvent.change(getByTestId('select'), { target: { value: '8' } });
+
+      expect(setFields).toHaveBeenCalledWith(expect.objectContaining({ offerings: [8] }));
       expect(getByRole('textbox', { name: 'License Name' })).not.toBeDisabled();
+    });
+
+    test('shows the offerings selector with the current Program when editing an Offering license', () => {
+      getConfig.mockImplementation(() => ({ PSS_ENABLE_OFFERINGS: true }));
+      const setFields = jest.fn();
+      const fields = {
+        ...initialFormValues,
+        institution: '2',
+        offerings: [7],
+        licenseType: LicenseTypes.OFFERING,
+      };
+
+      const { getByTestId, getByText, queryByText } = renderWithProviders(
+        <LicenseForm created={false} errors={{}} setFields={setFields} fields={fields} />,
+        { preloadedState: mockStore },
+      );
+
+      expect(getByText('Programs')).toBeInTheDocument();
+      expect(getByText('Cyber Security Program')).toBeInTheDocument();
+      expect(queryByText('Catalogs')).not.toBeInTheDocument();
+
+      fireEvent.change(getByTestId('select'), { target: { value: '8' } });
+
+      expect(setFields).toHaveBeenCalledWith(expect.objectContaining({ offerings: [8] }));
+    });
+
+    test('clears the errors of the previous license type when the type changes', () => {
+      getConfig.mockImplementation(() => ({ SHOW_CATALOG_SELECTOR: true, PSS_ENABLE_OFFERINGS: true }));
+      const StatefulForm = () => {
+        const [fields, setFields] = React.useState({ ...initialFormValues, institution: '1' });
+        const errors = useSelector(state => state.licenses.form.errors);
+        return <LicenseForm created errors={errors} setFields={setFields} fields={fields} />;
+      };
+      const store = {
+        ...mockStore,
+        licenses: {
+          ...mockStore.licenses,
+          form: {
+            ...mockStore.licenses.form,
+            errors: {
+              licenseName: 'This field may not be blank.',
+              courses: { id: 'Course course-v1:PX+01 is already assigned to another active license.' },
+              nonFieldErrors: 'A license must have at least one course, catalog or program.',
+            },
+          },
+        },
+      };
+
+      const { getByText, queryByText } = renderWithProviders(<StatefulForm />, { preloadedState: store });
+
+      expect(getByText('Course course-v1:PX+01 is already assigned to another active license.')).toBeInTheDocument();
+
+      fireEvent.click(getByText('Programs'));
+
+      expect(queryByText('Course course-v1:PX+01 is already assigned to another active license.')).not.toBeInTheDocument();
+      expect(queryByText('A license must have at least one course, catalog or program.')).not.toBeInTheDocument();
+      expect(getByText('This field may not be blank.')).toBeInTheDocument();
+    });
+
+    test('displays the offerings error from the API', () => {
+      const errors = {
+        offerings: { id: 'The Program Cyber Security Program is already associated with another active license.' },
+      };
+      const fields = { ...initialFormValues, institution: '1', licenseType: LicenseTypes.OFFERING };
+
+      const { getByText } = renderWithProviders(
+        <LicenseForm created errors={errors} setFields={() => {}} fields={fields} />,
+        { preloadedState: mockStore },
+      );
+
+      expect(
+        getByText('The Program Cyber Security Program is already associated with another active license.'),
+      ).toBeInTheDocument();
+    });
+
+    test('shows a spinner while the offerings are loading', async () => {
+      getConfig.mockImplementation(() => ({ PSS_ENABLE_OFFERINGS: true }));
+      const store = {
+        ...mockStore,
+        licenses: { ...mockStore.licenses, offerings: { data: [], status: 'in-progress' } },
+      };
+
+      const { getByText } = renderWithProviders(
+        <LicenseForm created errors={{}} setFields={() => {}} fields={initialFormValues} />,
+        { preloadedState: store },
+      );
+
+      await selectInstitution(getByText);
+      fireEvent.click(getByText('Programs'));
+
+      expect(getByText('loading offerings')).toBeInTheDocument();
     });
 
     describe('license name when switching options', () => {
@@ -320,7 +427,7 @@ describe('LicenseForm component', () => {
         const licenseName = getByRole('textbox', { name: 'License Name' });
 
         fireEvent.change(licenseName, { target: { name: 'licenseName', value: 'Navy Cyber' } });
-        fireEvent.click(getByText('Offering'));
+        fireEvent.click(getByText('Programs'));
         expect(licenseName).toHaveValue('Navy Cyber');
 
         fireEvent.click(getByText('Master Courses'));
@@ -333,7 +440,7 @@ describe('LicenseForm component', () => {
 
         fireEvent.change(licenseName, { target: { name: 'licenseName', value: 'Navy Cyber' } });
         fireEvent.click(getByText('Catalogs'));
-        fireEvent.click(getByText('Offering'));
+        fireEvent.click(getByText('Programs'));
 
         expect(licenseName).toHaveValue('Navy Cyber');
       });
@@ -346,27 +453,30 @@ describe('LicenseForm component', () => {
         fireEvent.change(getByTestId('select'), { target: { value: '123' } });
         expect(licenseName).toHaveValue('full catalog');
 
-        fireEvent.click(getByText('Offering'));
+        fireEvent.click(getByText('Programs'));
         expect(licenseName).toHaveValue('');
         expect(licenseName).not.toBeDisabled();
       });
     });
 
-    test('shows the Catalogs label when editing an Offering license', () => {
+    test('shows only the Programs selector when editing an Offering license that still has catalogs', () => {
       const fields = {
         ...initialFormValues,
         institution: '2',
         catalogs: ['123'],
+        offerings: [7],
         licenseType: LicenseTypes.OFFERING,
       };
 
-      const { getByText } = renderWithProviders(
+      const { getByText, queryByText, getAllByTestId } = renderWithProviders(
         <LicenseForm created={false} errors={{}} setFields={() => {}} fields={fields} />,
         { preloadedState: mockStore },
       );
 
-      expect(getByText('Catalogs')).toBeInTheDocument();
-      expect(getByText('full catalog')).toBeInTheDocument();
+      expect(getByText('Programs')).toBeInTheDocument();
+      expect(getAllByTestId('select')).toHaveLength(1);
+      expect(queryByText('Catalogs')).not.toBeInTheDocument();
+      expect(queryByText('full catalog')).not.toBeInTheDocument();
     });
 
     test('displays license type and catalog errors from the API', () => {

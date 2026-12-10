@@ -28,6 +28,10 @@ const licenseSlice = createSlice({
       status: RequestStatus.INITIAL,
       errors: {},
     },
+    offerings: {
+      data: [],
+      status: RequestStatus.INITIAL,
+    },
   },
   reducers: {
     fetchLicensesRequest: (state) => {
@@ -177,6 +181,13 @@ const licenseSlice = createSlice({
         state.licenseById.licenseOrder = [];
       }
     },
+    clearLicenseFormErrors: (state, { payload = [] }) => {
+      // Remove only the given error keys, keeping the rest of the form errors.
+      if (!state.form.errors) { return; }
+      payload.forEach((key) => {
+        delete state.form.errors[key];
+      });
+    },
     resetStatus: (state) => {
       state.status = RequestStatus.IN_PROGRESS;
     },
@@ -185,6 +196,16 @@ const licenseSlice = createSlice({
     },
     updateCatalogsRequestStatus: (state, { payload }) => {
       state.catalogs.status = payload;
+    },
+    fetchOfferingsRequest: (state) => {
+      state.offerings.status = RequestStatus.IN_PROGRESS;
+    },
+    fetchOfferingsSuccess: (state, { payload }) => {
+      state.offerings.status = RequestStatus.SUCCESSFUL;
+      state.offerings.data = payload.map(offering => ({ value: offering.id, label: offering.name }));
+    },
+    fetchOfferingsFailed: (state) => {
+      state.offerings.status = RequestStatus.FAILED;
     },
   },
 });
@@ -212,8 +233,12 @@ export const {
   patchLicenseOrderSuccess,
   patchLicenseOrderFailed,
   clearLicenseOrder,
+  clearLicenseFormErrors,
   updateCatalogs,
   updateCatalogsRequestStatus,
+  fetchOfferingsRequest,
+  fetchOfferingsSuccess,
+  fetchOfferingsFailed,
   resetStatus,
 } = licenseSlice.actions;
 

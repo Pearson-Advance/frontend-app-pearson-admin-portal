@@ -86,3 +86,15 @@ export function getCatalogs(params, signal = null) {
     { params, signal },
   );
 }
+
+/**
+ * Get all the offerings, without pagination.
+ * @param {AbortSignal} - [signal] - Optional signal to cancel the request.
+ * @returns {Promise} - A promise that resolves with the response of the GET request.
+ */
+export function getOfferings(signal = null) {
+  return getAuthenticatedHttpClient().get(
+    `${getConfig().COURSE_OPERATIONS_API_V2_BASE_URL}/offerings/`,
+    { params: { limit: false }, signal },
+  );
+}
