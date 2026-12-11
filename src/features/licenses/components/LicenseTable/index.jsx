@@ -19,6 +19,7 @@ const LicenseTable = ({ data, isLoading }) => {
   } = useSelector(state => state.page.dataTable);
 
   const catalogsList = useSelector(state => state.licenses.catalogs.data);
+  const offeringsList = useSelector(state => state.licenses.offerings?.data) || [];
 
   const handleShowDetails = (licenseId) => {
     navigate(`/licenses/${licenseId}`);
@@ -28,7 +29,9 @@ const LicenseTable = ({ data, isLoading }) => {
     dispatch(openLicenseModal(editData));
   };
 
-  const columns = getColumns({ handleShowDetails, handleEditModal, catalogsList });
+  const columns = getColumns({
+    handleShowDetails, handleEditModal, catalogsList, offeringsList,
+  });
 
   return (
     <div className="license-table-wrapper">

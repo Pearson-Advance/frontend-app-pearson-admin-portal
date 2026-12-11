@@ -7,10 +7,13 @@ import { initializeStore } from 'store';
 
 import { DELETE_ORDER_ERROR_MESSAGES } from 'features/shared/data/constants';
 import 'features/licenses/data/__factories__';
-import { fetchLicenses, fetchCatalogs, removeLicenseOrder } from '../thunks';
+import {
+  fetchLicenses, fetchCatalogs, fetchOfferings, removeLicenseOrder,
+} from '../thunks';
 
 const licensesApiUrl = `${process.env.COURSE_OPERATIONS_API_BASE_URL}/license/`;
 const licensesOrdersApiUrl = `${process.env.COURSE_OPERATIONS_API_BASE_URL}/license-orders/`;
+const offeringsApiUrl = `${process.env.COURSE_OPERATIONS_API_V2_BASE_URL}/offerings/`;
 let axiosMock;
 let store;
 
@@ -171,5 +174,29 @@ describe('Licenses data layer tests', () => {
     expect(store.getState().licenses.catalogs.status).toEqual('successful');
 
     expect(axiosMock.history.get.length).toBe(2);
+  });
+
+  test('Should fetch all the offerings without pagination', async () => {
+    axiosMock.onGet(offeringsApiUrl).reply(200, [
+      {
+        id: 7, name: 'Cyber Security Program', status: 'active', courses_count: 2, runs_count: 0,
+      },
+    ]);
+
+    await executeThunk(fetchOfferings(), store.dispatch, store.getState);
+
+    expect(axiosMock.history.get[0].params).toEqual({ limit: false });
+    expect(store.getState().licenses.offerings).toEqual({
+      status: 'successful',
+      data: [{ value: 7, label: 'Cyber Security Program' }],
+    });
+  });
+
+  test('Should set failed status when fetching offerings fails', async () => {
+    axiosMock.onGet(offeringsApiUrl).reply(500);
+
+    await executeThunk(fetchOfferings(), store.dispatch, store.getState);
+
+    expect(store.getState().licenses.offerings.status).toEqual('failed');
   });
 });

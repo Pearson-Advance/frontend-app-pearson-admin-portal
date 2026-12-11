@@ -2,7 +2,7 @@ import { logError } from '@edx/frontend-platform/logging';
 import { camelCaseObject } from '@edx/frontend-platform';
 import {
   getLicenses, getLicenseById, postLicense, getEligibleCourses,
-  postLicenseOrder, updateLicenseOrder, deleteLicenseOrder, updateLicense, getCatalogs,
+  postLicenseOrder, updateLicenseOrder, deleteLicenseOrder, updateLicense, getCatalogs, getOfferings,
 } from './api';
 import {
   fetchLicensesRequest,
@@ -24,6 +24,9 @@ import {
   patchLicenseOrderFailed,
   updateCatalogs,
   updateCatalogsRequestStatus,
+  fetchOfferingsRequest,
+  fetchOfferingsSuccess,
+  fetchOfferingsFailed,
 } from './slices';
 import { RequestStatus } from '../../shared/data/constants';
 import { getDeleteOrderErrorMessage } from '../../shared/data/utils';
@@ -272,6 +275,43 @@ export function cancelFetchCatalogs() {
   return () => {
     if (abortCatalogsController) {
       abortCatalogsController.abort();
+    }
+  };
+}
+
+/**
+ * Fetch all the offerings (`limit=false`, no pagination).
+ * @returns {(function(*): Promise<void>)|*}
+ */
+let abortOfferingsController = null;
+
+export function fetchOfferings() {
+  return async (dispatch) => {
+    if (abortOfferingsController) {
+      abortOfferingsController.abort();
+    }
+    abortOfferingsController = new AbortController();
+    const { signal } = abortOfferingsController;
+
+    try {
+      dispatch(fetchOfferingsRequest());
+      const response = await getOfferings(signal);
+      dispatch(fetchOfferingsSuccess(camelCaseObject(response.data)));
+    } catch (error) {
+      if (signal.aborted) {
+        logError('Offerings fetch canceled!');
+        return;
+      }
+      dispatch(fetchOfferingsFailed());
+      logError(error);
+    }
+  };
+}
+
+export function cancelFetchOfferings() {
+  return () => {
+    if (abortOfferingsController) {
+      abortOfferingsController.abort();
     }
   };
 }

@@ -154,26 +154,65 @@ describe('Unit tests for Licenses data table.', () => {
     });
 
     expect(component.getByRole('columnheader', { name: /License Type/ })).toBeInTheDocument();
-    expect(component.container).toHaveTextContent('Offering');
+    expect(component.container).toHaveTextContent('Program');
     expect(component.container).toHaveTextContent('demo catalog');
+  });
+
+  test('render the Programs of an Offering license as badges matched by offering id', () => {
+    const license = Factory.build('license', {
+      licenseType: 'offering',
+      catalogs: [],
+      offerings: [7],
+    });
+
+    const store = initializeStore({
+      licenses: {
+        status: RequestStatus.IN_PROGRESS,
+        data: [license],
+        pageSize: MAX_TABLE_RECORDS,
+        pageIndex: 0,
+        catalogs: { data: [] },
+        offerings: {
+          data: [{ value: 7, label: 'Cloud Program' }, { value: 8, label: 'Data Program' }],
+        },
+      },
+    });
+
+    const component = renderWithProvidersAndIntl(<LicenseTable data={[license]} />, {
+      store,
+    });
+
+    expect(component.getByRole('columnheader', { name: /Master Courses \/ Catalogs \/ Programs/ })).toBeInTheDocument();
+    const badge = component.getByTestId('program-badge');
+    expect(badge).toHaveTextContent('Cloud Program');
+    expect(badge).toHaveClass('badge-primary');
+    expect(component.container).not.toHaveTextContent('Data Program');
   });
 
   describe('column filters', () => {
     const catalogsList = [{ value: 'catalog1', label: 'Cyber catalog' }];
-    const columns = getColumns({ handleShowDetails: jest.fn(), handleEditModal: jest.fn(), catalogsList });
+    const offeringsList = [{ value: 7, label: 'Cloud Program' }];
+    const columns = getColumns({
+      handleShowDetails: jest.fn(), handleEditModal: jest.fn(), catalogsList, offeringsList,
+    });
     const getFilter = (id) => columns.find((column) => (column.id || column.accessor) === id).filter;
     const rows = [
       { original: { licenseType: 'courses', courses: [{ id: 'course-v1:PX+01', displayName: 'Course' }] } },
       { original: { licenseType: 'catalog', catalogs: ['catalog2'] } },
       { original: { licenseType: 'offering', catalogs: ['catalog1'] } },
+      { original: { licenseType: 'offering', catalogs: [], offerings: [7] } },
     ];
 
     test('license type filter matches the displayed label', () => {
-      expect(getFilter('licenseType')(rows, [], 'offer')).toEqual([rows[2]]);
+      expect(getFilter('licenseType')(rows, [], 'program')).toEqual([rows[2], rows[3]]);
     });
 
     test('catalogs filter matches Offering licenses by catalog name', () => {
       expect(getFilter('masterCoursesOrCatalogs')(rows, [], 'cyber')).toEqual([rows[2]]);
+    });
+
+    test('catalogs filter matches Offering licenses by program name', () => {
+      expect(getFilter('masterCoursesOrCatalogs')(rows, [], 'cloud')).toEqual([rows[3]]);
     });
   });
 });

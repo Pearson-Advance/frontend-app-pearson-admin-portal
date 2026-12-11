@@ -10,4 +10,6 @@ export {
   cancelFetchLicenses,
   cancelFetchEligibleCourses,
   cancelFetchCatalogs,
+  fetchOfferings,
+  cancelFetchOfferings,
 } from './thunks';

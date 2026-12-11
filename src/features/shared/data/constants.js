@@ -76,7 +76,7 @@ export const LicenseTypes = {
 export const LicenseTypeLabels = {
   [LicenseTypes.COURSES]: 'Courses',
   [LicenseTypes.CATALOG]: 'Catalog',
-  [LicenseTypes.OFFERING]: 'Offering',
+  [LicenseTypes.OFFERING]: 'Program',
 };
 
 /**

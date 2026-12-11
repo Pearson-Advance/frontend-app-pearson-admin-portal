@@ -12,6 +12,7 @@ import { Modal } from 'features/shared/components/Modal';
 import { LicenseForm } from 'features/licenses/components/LicenseForm';
 import {
   fetchLicenses, createLicense, editLicense, fetchCatalogs, cancelFetchLicenses, cancelFetchCatalogs,
+  fetchOfferings, cancelFetchOfferings,
 } from 'features/licenses/data';
 import { fetchInstitutions } from 'features/institutions/data';
 import { has } from 'lodash';
@@ -25,6 +26,7 @@ const initialFormValues = {
   status: 'active',
   courseAccessDuration: 180,
   catalogs: [],
+  offerings: [],
   licenseType: LicenseTypes.COURSES,
 };
 
@@ -35,6 +37,14 @@ const LicensesPage = () => {
   const { data, form, status: licensesStatus } = useSelector(state => state.licenses);
   const [isRequestInProgress, setIsRequestInProgress] = useState(false);
   const create = !has(form.license, 'id');
+  const isOfferingLicense = fields.licenseType === LicenseTypes.OFFERING;
+  // Fields that must have at least one value before a license of each type can be submitted.
+  const requiredSelectionByType = {
+    [LicenseTypes.COURSES]: fields.courses,
+    [LicenseTypes.CATALOG]: fields.catalogs,
+    [LicenseTypes.OFFERING]: fields.offerings,
+  };
+  const isMissingSelection = !(requiredSelectionByType[fields.licenseType] || []).length;
 
   const showCatalogSelector = getConfig().SHOW_CATALOG_SELECTOR || false;
   const isOfferingsEnabled = getConfig().PSS_ENABLE_OFFERINGS || false;
@@ -56,6 +66,16 @@ const LicensesPage = () => {
     };
   }, [dispatch, selectedInstitution, shouldFetchCatalogs]);
 
+  // Offerings do not depend on the selected institution, so they are fetched only once.
+  useEffect(() => {
+    if (!isOfferingsEnabled) { return undefined; }
+
+    dispatch(fetchOfferings());
+    return () => {
+      dispatch(cancelFetchOfferings());
+    };
+  }, [dispatch, isOfferingsEnabled]);
+
   useEffect(() => {
     if (!create) {
       setFields({
@@ -65,6 +85,7 @@ const LicensesPage = () => {
         license: form.license.id,
         institution: form.license.institution,
         catalogs: form.license.catalogs || [],
+        offerings: form.license.offerings || [],
         licenseType: form.license.licenseType,
       });
     }
@@ -94,8 +115,9 @@ const LicensesPage = () => {
         courses: fields.courses,
         courseAccessDuration: fields.courseAccessDuration,
         status: fields.status,
-        catalogs: fields.catalogs,
+        catalogs: isOfferingLicense ? [] : fields.catalogs,
         licenseType: fields.licenseType,
+        offerings: isOfferingLicense ? fields.offerings : [],
       };
       await dispatch(
         createLicense(newLicenseData),
@@ -108,6 +130,7 @@ const LicensesPage = () => {
         courses: fields.courses,
         catalogs: fields.catalogs,
         licenseType: fields.licenseType,
+        ...(isOfferingLicense && { offerings: fields.offerings }),
       };
       await dispatch(
         editLicense(editData),
@@ -118,14 +141,14 @@ const LicensesPage = () => {
   };
 
   return (
-    <Container className="py-4 px-2 px-md-3" size="xl">
+    <Container className="py-4 px-3 px-md-3">
       <Modal
         title={!create ? `Edit license for ${fields.institution.name} Institution:` : 'Add license:  '}
         isOpen={form.isOpen}
         handleCloseModal={handleCloseModal}
         handlePrimaryAction={handleSubmit}
         size="lg"
-        isDisabledPrimaryAction={isRequestInProgress}
+        isDisabledPrimaryAction={isRequestInProgress || isMissingSelection}
       >
         <LicenseForm
           created={create}
